@@ -1,0 +1,787 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ai_decisions {
+  decision_id           String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  model_id              String?          @db.Uuid
+  decision_type         String           @db.VarChar(50)
+  input_data            Json
+  output_data           Json
+  confidence_score      Decimal          @db.Decimal(5, 4)
+  reasoning             Json?
+  factors               Json?
+  alternatives          Json?
+  implementation_status decision_status? @default(pending)
+  human_override        Boolean?         @default(false)
+  override_reason       String?
+  override_by           String?          @db.Uuid
+  impact_assessment     Json?
+  train_id              String?          @db.Uuid
+  route_id              String?          @db.Uuid
+  created_at            DateTime?        @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime?        @default(now()) @db.Timestamptz(6)
+  ai_models             ai_models?       @relation(fields: [model_id], references: [model_id], onDelete: NoAction, onUpdate: NoAction)
+  users                 users?           @relation(fields: [override_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                trains?          @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([implementation_status], map: "idx_ai_decisions_status")
+  @@index([train_id], map: "idx_ai_decisions_train")
+  @@index([decision_type, created_at], map: "idx_ai_decisions_type_created")
+}
+
+model ai_models {
+  model_id            String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name                String                @db.VarChar(100)
+  version             String                @db.VarChar(20)
+  model_type          String                @db.VarChar(50)
+  algorithm_type      String?               @db.VarChar(50)
+  accuracy            Decimal?              @db.Decimal(5, 4)
+  precision_score     Decimal?              @db.Decimal(5, 4)
+  recall_score        Decimal?              @db.Decimal(5, 4)
+  f1_score            Decimal?              @db.Decimal(5, 4)
+  training_date       DateTime?             @db.Timestamptz(6)
+  model_parameters    Json?
+  feature_importance  Json?
+  is_active           Boolean?              @default(true)
+  created_at          DateTime?             @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?             @default(now()) @db.Timestamptz(6)
+  ai_decisions        ai_decisions[]
+  route_optimizations route_optimizations[]
+
+  @@unique([name, version])
+  @@index([is_active], map: "idx_ai_models_active")
+  @@index([model_type], map: "idx_ai_models_type")
+}
+
+model ai_predictions {
+  prediction_id              String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id                   String          @db.Uuid
+  tracking_id                String?         @db.Uuid
+  prediction_type            String          @db.VarChar(50)
+  predicted_value            Int?
+  confidence_probability     Decimal         @db.Decimal(3, 2)
+  contributing_factors       Json?
+  prediction_horizon_minutes Int?            @default(240)
+  actual_value               Int?
+  prediction_accuracy        Decimal?        @db.Decimal(3, 2)
+  created_at                 DateTime?       @default(now()) @db.Timestamptz(6)
+  validated_at               DateTime?       @db.Timestamptz(6)
+  train_tracking             train_tracking? @relation(fields: [tracking_id], references: [tracking_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                     trains          @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model audit_logs {
+  log_id      String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id     String?   @db.Uuid
+  action_type String    @db.VarChar(100)
+  table_name  String?   @db.VarChar(100)
+  record_id   String?   @db.Uuid
+  old_values  Json?
+  new_values  Json?
+  ip_address  String?   @db.Inet
+  user_agent  String?
+  timestamp   DateTime? @default(now()) @db.Timestamptz(6)
+  users       users?    @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([table_name, record_id], map: "idx_audit_logs_table_record")
+  @@index([user_id, action_type, timestamp], map: "idx_audit_logs_user_action")
+}
+
+model daily_performance_metrics {
+  metric_id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  metric_date                  DateTime  @db.Date
+  zone                         String?   @db.VarChar(50)
+  division                     String?   @db.VarChar(100)
+  total_trains                 Int?      @default(0)
+  on_time_trains               Int?      @default(0)
+  delayed_trains               Int?      @default(0)
+  cancelled_trains             Int?      @default(0)
+  average_delay_minutes        Decimal?  @default(0) @db.Decimal(6, 2)
+  passenger_satisfaction_score Decimal?  @db.Decimal(3, 2)
+  fuel_efficiency_score        Decimal?  @db.Decimal(5, 2)
+  optimization_requests        Int?      @default(0)
+  successful_optimizations     Int?      @default(0)
+  disruptions_count            Int?      @default(0)
+  disruptions_resolved         Int?      @default(0)
+  created_at                   DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@unique([metric_date, zone, division])
+  @@index([metric_date, zone], map: "idx_daily_metrics_date_zone")
+}
+
+model disruption_affected_sections {
+  id                    String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  disruption_id         String          @db.Uuid
+  section_id            String          @db.Uuid
+  impact_level          priority_level? @default(medium)
+  speed_restriction_kmh Int?
+  created_at            DateTime?       @default(now()) @db.Timestamptz(6)
+  disruptions           disruptions     @relation(fields: [disruption_id], references: [disruption_id], onDelete: Cascade, onUpdate: NoAction)
+  track_sections        track_sections  @relation(fields: [section_id], references: [section_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model disruption_affected_trains {
+  id                        String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  disruption_id             String          @db.Uuid
+  train_id                  String          @db.Uuid
+  tracking_id               String?         @db.Uuid
+  estimated_delay_minutes   Int?            @default(0)
+  alternate_route_suggested Boolean?        @default(false)
+  created_at                DateTime?       @default(now()) @db.Timestamptz(6)
+  disruptions               disruptions     @relation(fields: [disruption_id], references: [disruption_id], onDelete: Cascade, onUpdate: NoAction)
+  train_tracking            train_tracking? @relation(fields: [tracking_id], references: [tracking_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                    trains          @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model disruptions {
+  disruption_id                String                         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  disruption_code              String                         @unique @db.VarChar(20)
+  disruption_type              disruption_type
+  title                        String                         @db.VarChar(255)
+  description                  String?
+  severity                     priority_level
+  start_time                   DateTime                       @db.Timestamptz(6)
+  estimated_end_time           DateTime?                      @db.Timestamptz(6)
+  actual_end_time              DateTime?                      @db.Timestamptz(6)
+  impact_radius_km             Decimal?                       @default(10.0) @db.Decimal(6, 2)
+  weather_condition            String?                        @db.VarChar(100)
+  reported_by_user_id          String?                        @db.Uuid
+  status                       String?                        @default("active") @db.VarChar(20)
+  created_at                   DateTime?                      @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime?                      @default(now()) @db.Timestamptz(6)
+  disruption_affected_sections disruption_affected_sections[]
+  disruption_affected_trains   disruption_affected_trains[]
+  realtime_alerts              realtime_alerts[]
+  realtime_disruption_events   realtime_disruption_events[]
+
+  @@index([start_time, estimated_end_time], map: "idx_disruptions_timerange")
+  @@index([disruption_type, severity], map: "idx_disruptions_type_severity")
+}
+
+model maintenance_schedules {
+  maintenance_id                                 String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id                                       String?          @db.Uuid
+  maintenance_type                               maintenance_type
+  scheduled_date                                 DateTime         @db.Date
+  estimated_duration                             Int?
+  priority                                       priority_level?  @default(medium)
+  status                                         String?          @default("scheduled") @db.VarChar(50)
+  cost_estimate                                  Decimal?         @db.Decimal(10, 2)
+  actual_cost                                    Decimal?         @db.Decimal(10, 2)
+  maintenance_details                            Json?
+  parts_required                                 Json?
+  safety_checks                                  Json?
+  created_by                                     String?          @db.Uuid
+  assigned_to                                    String?          @db.Uuid
+  completed_at                                   DateTime?        @db.Timestamptz(6)
+  completion_notes                               String?
+  next_maintenance_due                           DateTime?        @db.Date
+  created_at                                     DateTime?        @default(now()) @db.Timestamptz(6)
+  updated_at                                     DateTime?        @default(now()) @db.Timestamptz(6)
+  users_maintenance_schedules_assigned_toTousers users?           @relation("maintenance_schedules_assigned_toTousers", fields: [assigned_to], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  users_maintenance_schedules_created_byTousers  users?           @relation("maintenance_schedules_created_byTousers", fields: [created_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                                         trains?          @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([scheduled_date], map: "idx_maintenance_schedules_date")
+  @@index([train_id], map: "idx_maintenance_schedules_train")
+}
+
+model optimization_requests {
+  request_id                    String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  request_type                  String                @default("schedule_optimization") @db.VarChar(50)
+  status                        optimization_status?  @default(pending)
+  priority                      priority_level?       @default(medium)
+  requested_by_user_id          String?               @db.Uuid
+  optimization_horizon_hours    Int?                  @default(4)
+  constraints                   Json?
+  train_count                   Int?                  @default(0)
+  section_count                 Int?                  @default(0)
+  processing_start_time         DateTime?             @db.Timestamptz(6)
+  processing_end_time           DateTime?             @db.Timestamptz(6)
+  processing_duration_seconds   Int?
+  success_rate                  Decimal?              @db.Decimal(5, 2)
+  total_delay_reduction_minutes Int?                  @default(0)
+  affected_passengers           Int?                  @default(0)
+  created_at                    DateTime?             @default(now()) @db.Timestamptz(6)
+  updated_at                    DateTime?             @default(now()) @db.Timestamptz(6)
+  optimized_schedules           optimized_schedules[]
+
+  @@index([status, created_at], map: "idx_optimization_requests_status")
+}
+
+model optimized_schedules {
+  optimization_id       String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  request_id            String                @db.Uuid
+  train_id              String                @db.Uuid
+  original_departure    DateTime              @db.Timestamptz(6)
+  optimized_departure   DateTime              @db.Timestamptz(6)
+  original_arrival      DateTime              @db.Timestamptz(6)
+  optimized_arrival     DateTime              @db.Timestamptz(6)
+  route_sections        String[]              @db.Uuid
+  estimated_delay       Int?                  @default(0)
+  confidence_score      Decimal?              @default(0.80) @db.Decimal(3, 2)
+  reasoning             String?
+  is_applied            Boolean?              @default(false)
+  applied_at            DateTime?             @db.Timestamptz(6)
+  created_at            DateTime?             @default(now()) @db.Timestamptz(6)
+  optimization_requests optimization_requests @relation(fields: [request_id], references: [request_id], onDelete: Cascade, onUpdate: NoAction)
+  trains                trains                @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([request_id], map: "idx_optimized_schedules_request")
+  @@index([train_id], map: "idx_optimized_schedules_train")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model passenger_feedback {
+  feedback_id       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id          String?   @db.Uuid
+  route_id          String?   @db.Uuid
+  passenger_id      String?   @db.VarChar(100)
+  rating            Int?
+  feedback_type     String?   @db.VarChar(50)
+  comments          String?
+  travel_date       DateTime? @db.Date
+  travel_class      String?   @db.VarChar(20)
+  sentiment         String?   @db.VarChar(20)
+  is_verified       Boolean?  @default(false)
+  response_provided Boolean?  @default(false)
+  response_text     String?
+  responded_by      String?   @db.Uuid
+  responded_at      DateTime? @db.Timestamptz(6)
+  helpful_votes     Int?      @default(0)
+  created_at        DateTime? @default(now()) @db.Timestamptz(6)
+  users             users?    @relation(fields: [responded_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  trains            trains?   @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([travel_date], map: "idx_passenger_feedback_date")
+  @@index([train_id], map: "idx_passenger_feedback_train")
+}
+
+model performance_metrics {
+  metric_id        String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id         String?          @db.Uuid
+  route_id         String?          @db.Uuid
+  metric_type      String           @db.VarChar(50)
+  metric_value     Decimal          @db.Decimal(10, 4)
+  measurement_unit String?          @db.VarChar(20)
+  measurement_date DateTime         @db.Date
+  measurement_time DateTime?        @db.Time(6)
+  baseline_value   Decimal?         @db.Decimal(10, 4)
+  target_value     Decimal?         @db.Decimal(10, 4)
+  category         metric_category? @default(operational)
+  source           String?          @default("system") @db.VarChar(100)
+  metadata         Json?
+  created_at       DateTime?        @default(now()) @db.Timestamptz(6)
+  trains           trains?          @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([train_id], map: "idx_performance_metrics_train")
+  @@index([metric_type, measurement_date], map: "idx_performance_metrics_type_date")
+}
+
+model realtime_alerts {
+  alert_id              String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  alert_type            String         @db.VarChar(100)
+  priority              priority_level @default(medium)
+  title                 String         @db.VarChar(255)
+  message               String
+  target_users          String[]       @db.Uuid
+  target_roles          user_role[]
+  related_train_id      String?        @db.Uuid
+  related_disruption_id String?        @db.Uuid
+  expires_at            DateTime?      @db.Timestamptz(6)
+  is_acknowledged       Boolean?       @default(false)
+  acknowledged_by       String?        @db.Uuid
+  acknowledged_at       DateTime?      @db.Timestamptz(6)
+  auto_generated        Boolean?       @default(false)
+  metadata              Json?
+  created_at            DateTime?      @default(now()) @db.Timestamptz(6)
+  users                 users?         @relation(fields: [acknowledged_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  disruptions           disruptions?   @relation(fields: [related_disruption_id], references: [disruption_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                trains?        @relation(fields: [related_train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([alert_type, is_acknowledged], map: "idx_realtime_alerts_type_acknowledged")
+  @@index([target_users], map: "idx_realtime_alerts_users", type: Gin)
+}
+
+model realtime_disruption_events {
+  event_id                String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  disruption_id           String?         @db.Uuid
+  event_type              String          @db.VarChar(100)
+  event_timestamp         DateTime?       @default(now()) @db.Timestamptz(6)
+  severity_change         priority_level?
+  description             String?
+  location_latitude       Decimal?        @db.Decimal(10, 8)
+  location_longitude      Decimal?        @db.Decimal(11, 8)
+  affected_area_radius_km Decimal?        @default(5.0) @db.Decimal(6, 2)
+  reporter_user_id        String?         @db.Uuid
+  auto_detected           Boolean?        @default(false)
+  confidence_score        Decimal?        @default(1.0) @db.Decimal(3, 2)
+  metadata                Json?
+  created_at              DateTime?       @default(now()) @db.Timestamptz(6)
+  disruptions             disruptions?    @relation(fields: [disruption_id], references: [disruption_id], onDelete: NoAction, onUpdate: NoAction)
+  users                   users?          @relation(fields: [reporter_user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model realtime_performance_metrics {
+  metric_id                     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  metric_timestamp              DateTime? @default(now()) @db.Timestamptz(6)
+  zone                          String?   @db.VarChar(50)
+  division                      String?   @db.VarChar(100)
+  trains_running                Int?      @default(0)
+  trains_on_time                Int?      @default(0)
+  trains_delayed                Int?      @default(0)
+  average_delay_minutes         Decimal?  @default(0) @db.Decimal(6, 2)
+  sections_congested            Int?      @default(0)
+  average_section_utilization   Decimal?  @default(0) @db.Decimal(5, 2)
+  bottleneck_sections           Int?      @default(0)
+  active_disruptions            Int?      @default(0)
+  optimization_requests_pending Int?      @default(0)
+  prediction_accuracy           Decimal?  @default(0) @db.Decimal(5, 2)
+  estimated_passenger_impact    Int?      @default(0)
+  satisfaction_score            Decimal?  @default(4.0) @db.Decimal(3, 2)
+  created_at                    DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([metric_timestamp(sort: Desc)], map: "idx_realtime_metrics_timestamp")
+  @@index([zone, metric_timestamp(sort: Desc)], map: "idx_realtime_metrics_zone_time")
+}
+
+model realtime_section_occupancy {
+  occupancy_id        String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  section_id          String         @db.Uuid
+  train_id            String         @db.Uuid
+  entry_time          DateTime?      @default(now()) @db.Timestamptz(6)
+  exit_time           DateTime?      @db.Timestamptz(6)
+  estimated_exit_time DateTime?      @db.Timestamptz(6)
+  speed_entering_kmh  Int?           @default(0)
+  speed_exiting_kmh   Int?
+  is_active           Boolean?       @default(true)
+  signal_aspect       String?        @default("green") @db.VarChar(20)
+  created_at          DateTime?      @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?      @default(now()) @db.Timestamptz(6)
+  track_sections      track_sections @relation(fields: [section_id], references: [section_id], onDelete: NoAction, onUpdate: NoAction)
+  trains              trains         @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([section_id, is_active, entry_time], map: "idx_realtime_occupancy_section_active")
+  @@index([train_id, is_active], map: "idx_realtime_occupancy_train")
+}
+
+model realtime_system_events {
+  event_id       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  component_name String    @db.VarChar(100)
+  event_type     String    @db.VarChar(100)
+  event_level    String?   @default("info") @db.VarChar(20)
+  message        String
+  error_code     String?   @db.VarChar(50)
+  stack_trace    String?
+  metadata       Json?
+  timestamp      DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([component_name, timestamp(sort: Desc)], map: "idx_realtime_events_component_time")
+}
+
+model realtime_train_positions {
+  position_id         String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id            String          @db.Uuid
+  tracking_id         String?         @db.Uuid
+  timestamp           DateTime?       @default(now()) @db.Timestamptz(6)
+  latitude            Decimal         @db.Decimal(10, 8)
+  longitude           Decimal         @db.Decimal(11, 8)
+  speed_kmh           Int?            @default(0)
+  heading_degrees     Int?            @default(0)
+  altitude_meters     Int?            @default(0)
+  gps_accuracy_meters Decimal?        @default(5.0) @db.Decimal(6, 2)
+  signal_strength     Int?            @default(100)
+  data_source         String?         @default("gps") @db.VarChar(50)
+  created_at          DateTime?       @default(now()) @db.Timestamptz(6)
+  train_tracking      train_tracking? @relation(fields: [tracking_id], references: [tracking_id], onDelete: NoAction, onUpdate: NoAction)
+  trains              trains          @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([train_id, timestamp(sort: Desc)], map: "idx_realtime_positions_train_time")
+}
+
+model realtime_user_activity {
+  activity_id    String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id        String         @db.Uuid
+  session_id     String?        @db.Uuid
+  activity_type  String         @db.VarChar(100)
+  screen_name    String?        @db.VarChar(100)
+  action_details Json?
+  ip_address     String?        @db.Inet
+  user_agent     String?
+  timestamp      DateTime?      @default(now()) @db.Timestamptz(6)
+  user_sessions  user_sessions? @relation(fields: [session_id], references: [session_id], onDelete: NoAction, onUpdate: NoAction)
+  users          users          @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([session_id, timestamp(sort: Desc)], map: "idx_realtime_activity_session")
+  @@index([user_id, timestamp(sort: Desc)], map: "idx_realtime_activity_user_time")
+}
+
+model route_optimizations {
+  optimization_id                              String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  route_id                                     String?    @db.Uuid
+  optimization_type                            String     @db.VarChar(50)
+  original_metrics                             Json?
+  optimized_metrics                            Json?
+  improvement_percentage                       Decimal?   @db.Decimal(5, 2)
+  ai_model_id                                  String?    @db.Uuid
+  implementation_date                          DateTime?  @db.Date
+  status                                       String?    @default("suggested") @db.VarChar(50)
+  cost_benefit_analysis                        Json?
+  environmental_impact                         Json?
+  passenger_impact                             Json?
+  confidence_level                             Decimal?   @db.Decimal(3, 2)
+  created_by                                   String?    @db.Uuid
+  approved_by                                  String?    @db.Uuid
+  created_at                                   DateTime?  @default(now()) @db.Timestamptz(6)
+  updated_at                                   DateTime?  @default(now()) @db.Timestamptz(6)
+  ai_models                                    ai_models? @relation(fields: [ai_model_id], references: [model_id], onDelete: NoAction, onUpdate: NoAction)
+  users_route_optimizations_approved_byTousers users?     @relation("route_optimizations_approved_byTousers", fields: [approved_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  users_route_optimizations_created_byTousers  users?     @relation("route_optimizations_created_byTousers", fields: [created_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([route_id], map: "idx_route_optimizations_route")
+  @@index([status], map: "idx_route_optimizations_status")
+}
+
+model simulation_results {
+  result_id              String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  scenario_id            String?               @db.Uuid
+  run_number             Int
+  start_time             DateTime?             @default(now()) @db.Timestamptz(6)
+  end_time               DateTime?             @db.Timestamptz(6)
+  status                 String?               @default("running") @db.VarChar(20)
+  results_data           Json?
+  performance_comparison Json?
+  insights               Json?
+  recommendations        Json?
+  created_at             DateTime?             @default(now()) @db.Timestamptz(6)
+  simulation_scenarios   simulation_scenarios? @relation(fields: [scenario_id], references: [scenario_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([scenario_id], map: "idx_simulation_results_scenario")
+}
+
+model simulation_scenarios {
+  scenario_id            String               @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  scenario_name          String               @db.VarChar(255)
+  scenario_type          String               @db.VarChar(50)
+  description            String?
+  created_by             String?              @db.Uuid
+  parameters             Json
+  baseline_metrics       Json?
+  predicted_metrics      Json?
+  improvement_percentage Decimal?             @db.Decimal(5, 2)
+  risk_assessment        Json?
+  cost_analysis          Json?
+  timeline_impact        Json?
+  status                 String?              @default("draft") @db.VarChar(20)
+  run_count              Int?                 @default(0)
+  last_run_at            DateTime?            @db.Timestamptz(6)
+  created_at             DateTime?            @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime?            @default(now()) @db.Timestamptz(6)
+  simulation_results     simulation_results[]
+  users                  users?               @relation(fields: [created_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([scenario_type], map: "idx_simulation_scenarios_type")
+  @@index([created_by], map: "idx_simulation_scenarios_user")
+}
+
+model stations {
+  station_id                                               String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  station_code                                             String            @unique @db.VarChar(10)
+  station_name                                             String            @db.VarChar(255)
+  state                                                    String            @db.VarChar(100)
+  zone                                                     String            @db.VarChar(50)
+  division                                                 String            @db.VarChar(100)
+  latitude                                                 Decimal?          @db.Decimal(10, 8)
+  longitude                                                Decimal?          @db.Decimal(11, 8)
+  elevation_meters                                         Int?
+  is_junction                                              Boolean?          @default(false)
+  is_terminal                                              Boolean?          @default(false)
+  platform_count                                           Int?              @default(1)
+  created_at                                               DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at                                               DateTime?         @default(now()) @db.Timestamptz(6)
+  track_sections_track_sections_end_station_idTostations   track_sections[]  @relation("track_sections_end_station_idTostations")
+  track_sections_track_sections_start_station_idTostations track_sections[]  @relation("track_sections_start_station_idTostations")
+  train_schedules                                          train_schedules[]
+  train_tracking                                           train_tracking[]
+  trains_trains_destination_station_idTostations           trains[]          @relation("trains_destination_station_idTostations")
+  trains_trains_origin_station_idTostations                trains[]          @relation("trains_origin_station_idTostations")
+
+  @@index([station_code], map: "idx_stations_code")
+}
+
+model system_events {
+  event_id         String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  event_type       String         @db.VarChar(50)
+  severity         priority_level
+  source           String         @db.VarChar(100)
+  message          String
+  details          Json?
+  entity_type      String?        @db.VarChar(50)
+  entity_id        String?        @db.Uuid
+  resolved         Boolean?       @default(false)
+  resolved_at      DateTime?      @db.Timestamptz(6)
+  resolved_by      String?        @db.Uuid
+  resolution_notes String?
+  tags             String[]       @db.VarChar(255)
+  created_at       DateTime?      @default(now()) @db.Timestamptz(6)
+  users            users?         @relation(fields: [resolved_by], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([severity], map: "idx_system_events_severity")
+  @@index([event_type, created_at], map: "idx_system_events_type_created")
+}
+
+model system_status {
+  status_id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  component_name    String    @db.VarChar(100)
+  status            String    @default("operational") @db.VarChar(20)
+  last_heartbeat    DateTime? @default(now()) @db.Timestamptz(6)
+  response_time_ms  Int?
+  error_count       Int?      @default(0)
+  uptime_percentage Decimal?  @default(100.00) @db.Decimal(5, 2)
+  metadata          Json?
+  created_at        DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime? @default(now()) @db.Timestamptz(6)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model track_sections {
+  section_id                                         String                         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  section_code                                       String                         @unique @db.VarChar(20)
+  start_station_id                                   String                         @db.Uuid
+  end_station_id                                     String                         @db.Uuid
+  distance_km                                        Decimal                        @db.Decimal(8, 3)
+  max_speed_kmh                                      Int                            @default(100)
+  is_single_line                                     Boolean?                       @default(false)
+  is_electrified                                     Boolean?                       @default(true)
+  gauge_type                                         String?                        @default("broad_gauge") @db.VarChar(20)
+  max_capacity                                       Int?                           @default(10)
+  current_occupancy                                  Int?                           @default(0)
+  maintenance_window_start                           DateTime?                      @db.Time(6)
+  maintenance_window_end                             DateTime?                      @db.Time(6)
+  created_at                                         DateTime?                      @default(now()) @db.Timestamptz(6)
+  updated_at                                         DateTime?                      @default(now()) @db.Timestamptz(6)
+  disruption_affected_sections                       disruption_affected_sections[]
+  realtime_section_occupancy                         realtime_section_occupancy[]
+  stations_track_sections_end_station_idTostations   stations                       @relation("track_sections_end_station_idTostations", fields: [end_station_id], references: [station_id], onDelete: NoAction, onUpdate: NoAction)
+  stations_track_sections_start_station_idTostations stations                       @relation("track_sections_start_station_idTostations", fields: [start_station_id], references: [station_id], onDelete: NoAction, onUpdate: NoAction)
+  train_tracking                                     train_tracking[]
+}
+
+model train_schedules {
+  schedule_id             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id                String    @db.Uuid
+  station_id              String    @db.Uuid
+  arrival_time            DateTime? @db.Time(6)
+  departure_time          DateTime  @db.Time(6)
+  platform_number         String?   @db.VarChar(5)
+  stop_duration_minutes   Int?      @default(2)
+  distance_from_origin_km Decimal?  @default(0) @db.Decimal(8, 3)
+  day_of_operation        Int[]
+  effective_from          DateTime  @db.Date
+  effective_to            DateTime? @db.Date
+  created_at              DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime? @default(now()) @db.Timestamptz(6)
+  stations                stations  @relation(fields: [station_id], references: [station_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                  trains    @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([departure_time], map: "idx_train_schedules_departure")
+  @@index([effective_from, effective_to], map: "idx_train_schedules_effective")
+  @@index([train_id, station_id], map: "idx_train_schedules_train_station")
+}
+
+model train_tracking {
+  tracking_id                String                       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id                   String                       @db.Uuid
+  schedule_date              DateTime                     @db.Date
+  current_station_id         String?                      @db.Uuid
+  current_section_id         String?                      @db.Uuid
+  current_status             train_status?                @default(on_time)
+  scheduled_departure        DateTime                     @db.Timestamptz(6)
+  actual_departure           DateTime?                    @db.Timestamptz(6)
+  scheduled_arrival          DateTime?                    @db.Timestamptz(6)
+  actual_arrival             DateTime?                    @db.Timestamptz(6)
+  delay_minutes              Int?                         @default(0)
+  speed_kmh                  Int?                         @default(0)
+  latitude                   Decimal?                     @db.Decimal(10, 8)
+  longitude                  Decimal?                     @db.Decimal(11, 8)
+  passenger_count            Int?
+  crew_count                 Int?                         @default(2)
+  last_updated               DateTime?                    @default(now()) @db.Timestamptz(6)
+  created_at                 DateTime?                    @default(now()) @db.Timestamptz(6)
+  ai_predictions             ai_predictions[]
+  disruption_affected_trains disruption_affected_trains[]
+  realtime_train_positions   realtime_train_positions[]
+  track_sections             track_sections?              @relation(fields: [current_section_id], references: [section_id], onDelete: NoAction, onUpdate: NoAction)
+  stations                   stations?                    @relation(fields: [current_station_id], references: [station_id], onDelete: NoAction, onUpdate: NoAction)
+  trains                     trains                       @relation(fields: [train_id], references: [train_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([current_station_id, current_section_id], map: "idx_train_tracking_location")
+  @@index([current_status], map: "idx_train_tracking_status")
+  @@index([last_updated], map: "idx_train_tracking_timestamp")
+  @@index([train_id, schedule_date], map: "idx_train_tracking_train_date")
+}
+
+model train_types {
+  type_id          String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  type_code        String          @unique @db.VarChar(10)
+  type_name        String          @db.VarChar(100)
+  category         String          @db.VarChar(50)
+  priority_level   priority_level? @default(medium)
+  max_speed_kmh    Int?            @default(120)
+  typical_coaches  Int?            @default(12)
+  typical_capacity Int?            @default(1000)
+  trains           trains[]
+}
+
+model trains {
+  train_id                                         String                       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_number                                     String                       @unique @db.VarChar(10)
+  train_name                                       String                       @db.VarChar(255)
+  train_type_id                                    String                       @db.Uuid
+  origin_station_id                                String                       @db.Uuid
+  destination_station_id                           String                       @db.Uuid
+  is_active                                        Boolean?                     @default(true)
+  created_at                                       DateTime?                    @default(now()) @db.Timestamptz(6)
+  updated_at                                       DateTime?                    @default(now()) @db.Timestamptz(6)
+  ai_decisions                                     ai_decisions[]
+  ai_predictions                                   ai_predictions[]
+  disruption_affected_trains                       disruption_affected_trains[]
+  maintenance_schedules                            maintenance_schedules[]
+  optimized_schedules                              optimized_schedules[]
+  passenger_feedback                               passenger_feedback[]
+  performance_metrics                              performance_metrics[]
+  realtime_alerts                                  realtime_alerts[]
+  realtime_section_occupancy                       realtime_section_occupancy[]
+  realtime_train_positions                         realtime_train_positions[]
+  train_schedules                                  train_schedules[]
+  train_tracking                                   train_tracking[]
+  stations_trains_destination_station_idTostations stations                     @relation("trains_destination_station_idTostations", fields: [destination_station_id], references: [station_id], onDelete: NoAction, onUpdate: NoAction)
+  stations_trains_origin_station_idTostations      stations                     @relation("trains_origin_station_idTostations", fields: [origin_station_id], references: [station_id], onDelete: NoAction, onUpdate: NoAction)
+  train_types                                      train_types                  @relation(fields: [train_type_id], references: [type_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([is_active], map: "idx_trains_active")
+  @@index([train_number], map: "idx_trains_number")
+}
+
+model user_sessions {
+  session_id             String                   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id                String                   @db.Uuid
+  token_hash             String                   @db.VarChar(255)
+  ip_address             String?                  @db.Inet
+  user_agent             String?
+  created_at             DateTime?                @default(now()) @db.Timestamptz(6)
+  expires_at             DateTime                 @db.Timestamptz(6)
+  is_active              Boolean?                 @default(true)
+  realtime_user_activity realtime_user_activity[]
+  users                  users                    @relation(fields: [user_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model users {
+  user_id                                                        String                       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  username                                                       String                       @unique @db.VarChar(50)
+  email                                                          String                       @unique @db.VarChar(255)
+  password_hash                                                  String                       @db.VarChar(255)
+  full_name                                                      String                       @db.VarChar(255)
+  role                                                           user_role                    @default(viewer)
+  division                                                       String?                      @db.VarChar(100)
+  zone                                                           String?                      @db.VarChar(50)
+  is_active                                                      Boolean?                     @default(true)
+  last_login                                                     DateTime?                    @db.Timestamptz(6)
+  password_changed_at                                            DateTime?                    @default(now()) @db.Timestamptz(6)
+  created_at                                                     DateTime?                    @default(now()) @db.Timestamptz(6)
+  updated_at                                                     DateTime?                    @default(now()) @db.Timestamptz(6)
+  ai_decisions                                                   ai_decisions[]
+  audit_logs                                                     audit_logs[]
+  maintenance_schedules_maintenance_schedules_assigned_toTousers maintenance_schedules[]      @relation("maintenance_schedules_assigned_toTousers")
+  maintenance_schedules_maintenance_schedules_created_byTousers  maintenance_schedules[]      @relation("maintenance_schedules_created_byTousers")
+  passenger_feedback                                             passenger_feedback[]
+  realtime_alerts                                                realtime_alerts[]
+  realtime_disruption_events                                     realtime_disruption_events[]
+  realtime_user_activity                                         realtime_user_activity[]
+  route_optimizations_route_optimizations_approved_byTousers     route_optimizations[]        @relation("route_optimizations_approved_byTousers")
+  route_optimizations_route_optimizations_created_byTousers      route_optimizations[]        @relation("route_optimizations_created_byTousers")
+  simulation_scenarios                                           simulation_scenarios[]
+  system_events                                                  system_events[]
+  user_sessions                                                  user_sessions[]
+}
+
+enum audit_category {
+  authentication
+  authorization
+  data_modification
+  system_configuration
+  ai_decision
+  route_optimization
+  emergency_action
+  maintenance
+  reporting
+  security
+}
+
+enum decision_status {
+  pending
+  implemented
+  rejected
+  under_review
+}
+
+enum disruption_type {
+  weather
+  technical
+  accident
+  maintenance
+  signal_failure
+  track_obstruction
+}
+
+enum maintenance_type {
+  preventive
+  corrective
+  emergency
+  scheduled
+}
+
+enum metric_category {
+  operational
+  financial
+  environmental
+  safety
+  passenger_satisfaction
+}
+
+enum optimization_status {
+  pending
+  processing
+  completed
+  failed
+}
+
+enum priority_level {
+  low
+  medium
+  high
+  critical
+}
+
+enum train_status {
+  on_time
+  delayed
+  cancelled
+  diverted
+}
+
+enum user_role {
+  admin
+  controller
+  supervisor
+  operator
+  viewer
+  ai_specialist
+  maintenance
+}

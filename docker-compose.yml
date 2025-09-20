@@ -1,0 +1,115 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: railways_postgres
+    environment:
+      POSTGRES_DB: railways_ai
+      POSTGRES_USER: railways_admin
+      POSTGRES_PASSWORD: railways_password_2024
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - railways_network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: railways_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - railways_network
+
+  # Backend API (Node.js + Express)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: railways_backend
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      DATABASE_URL: postgresql://railways_admin:railways_password_2024@postgres:5432/railways_ai
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: your_jwt_secret_key_here
+      AI_ENGINE_URL: http://ai-engine:8001
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - railways_network
+
+  # AI Engine (Python + FastAPI)
+  ai-engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: railways_ai_engine
+    environment:
+      PYTHONPATH: /app
+      DATABASE_URL: postgresql://railways_admin:railways_password_2024@postgres:5432/railways_ai
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "8001:8001"
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./ai-engine:/app
+    networks:
+      - railways_network
+
+  # Frontend (React.js) - for development
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: railways_frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:3001
+      REACT_APP_WS_URL: http://localhost:3001
+      REACT_APP_AI_ENGINE_URL: http://localhost:8001
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - railways_network
+
+  # pgAdmin for database management (optional)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: railways_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@railways.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "8080:80"
+    depends_on:
+      - postgres
+    networks:
+      - railways_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  railways_network:
+    driver: bridge
