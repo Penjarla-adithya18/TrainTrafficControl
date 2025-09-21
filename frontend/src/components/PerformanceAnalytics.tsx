@@ -64,6 +64,7 @@ import {
   Info
 } from '@mui/icons-material';
 import { Line, Bar, Doughnut, Radar } from 'react-chartjs-2';
+import '../utils/chartConfig';
 import { DatePicker as MuiDatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';

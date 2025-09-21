@@ -2,12 +2,6 @@
 import prisma from '../lib/prisma';
 import { initializeMockData, updateMockTrainPositions, getMockTrainsByZone } from '../utils/mock-data';
 import axios, { AxiosResponse } from 'axios';
-import { 
-  TrainRoute,
-  LiveTrainStatus as DbLiveTrainStatus,
-  Station,
-  Train
-} from '@prisma/client';
 
 interface TrainApiResponse {
   train_number: string;
@@ -28,7 +22,7 @@ interface LiveTrainStatus {
   train_number: string;
   train_name: string;
   running_date: string;
-  current_station: string;
+  current_station: string | null;
   current_station_name: string;
   delay: string; // "Right Time" or "Late by XX hrs YY mins"
   last_update_time: string;
@@ -46,8 +40,8 @@ interface LiveTrainStatus {
 interface StationInfo {
   station_code: string;
   station_name: string;
-  latitude?: number;
-  longitude?: number;
+  latitude?: number | undefined;
+  longitude?: number | undefined;
   zone?: string;
   state?: string;
 }
@@ -105,15 +99,15 @@ export class IndianRailwayAPI {
         });
         return response.data?.train || null;
       } else {
-        // Check database first
-        const dbRoute = await prisma.train_routes.findUnique({
+        // Check database first (trains table)
+        const dbRoute = await prisma.trains.findUnique({
           where: { train_number: trainNumber }
         });
-        
+
         if (dbRoute) {
           return this.convertDbRouteToApiResponse(dbRoute);
         }
-        
+
         return this.getMockTrainRoute(trainNumber);
       }
     } catch (error) {
@@ -143,29 +137,30 @@ export class IndianRailwayAPI {
         }
         return null;
       } else {
-        // Check database first
-        const status = await prisma.live_train_status.findFirst({
-          where: { 
-            train_number: trainNumber,
-            running_date: runningDate ? new Date(runningDate) : new Date() 
-          },
-          include: {
-            station: true  // Assuming the station relation is named 'station'
-          }
+        // Use trains -> train_tracking tables
+        const train = await prisma.trains.findUnique({ where: { train_number: trainNumber } });
+        if (!train) return this.getMockLiveStatus(trainNumber);
+
+        const where: any = { train_id: train.train_id };
+        if (runningDate) where.schedule_date = new Date(runningDate);
+
+        const status = await prisma.train_tracking.findFirst({
+          where,
+          include: { stations: true, trains: true }
         });
 
         if (status) {
           return {
-            train_number: status.train_number,
-            train_name: status.train?.name || `Train ${status.train_number}`,
-            running_date: this.formatDateForAPI(status.running_date),
-            current_station: status.current_station_code,
-            current_station_name: status.station?.name || status.current_station_code,
-            delay: status.delay_minutes > 0 ? `Late by ${Math.floor(status.delay_minutes / 60)} hrs ${status.delay_minutes % 60} mins` : 'Right Time',
-            last_update_time: status.last_location_update.toISOString()
+            train_number: train.train_number,
+            train_name: train.train_name,
+            running_date: this.formatDateForAPI(status.schedule_date || new Date()),
+            current_station: status.stations?.station_code || '',
+            current_station_name: status.stations?.station_name || status.stations?.station_code || '',
+            delay: (status.delay_minutes || 0) > 0 ? `Late by ${Math.floor((status.delay_minutes || 0) / 60)} hrs ${(status.delay_minutes || 0) % 60} mins` : 'Right Time',
+            last_update_time: (status.last_updated || new Date()).toISOString()
           };
         }
-        
+
         return this.getMockLiveStatus(trainNumber);
       }
     } catch (error) {
@@ -193,19 +188,18 @@ export class IndianRailwayAPI {
               { station_code: { contains: query.toUpperCase() } },
               { station_name: { contains: query, mode: 'insensitive' } }
             ]
-          },
-          select: {
-            station_code: true,
-            station_name: true,
-            latitude: true,
-            longitude: true,
-            zone: true,
-            state: true
           }
         });
 
         if (dbStations.length > 0) {
-          return dbStations;
+          return dbStations.map(s => ({
+            station_code: s.station_code,
+            station_name: s.station_name,
+            latitude: s.latitude ? Number(s.latitude) : undefined,
+            longitude: s.longitude ? Number(s.longitude) : undefined,
+            zone: s.zone,
+            state: s.state
+          }));
         }
 
         return this.getMockStations(query);
@@ -225,7 +219,7 @@ export class IndianRailwayAPI {
       if (!routeData) return false;
 
       // Check if route exists
-      const existingRoute = await prisma.train_routes.findFirst({
+      const existingRoute = await prisma.trains.findFirst({
         where: { train_number: trainNumber }
       });
 
@@ -235,16 +229,14 @@ export class IndianRailwayAPI {
       }
 
       // Insert route
-      const newRoute = await prisma.train_routes.create({
+      const newRoute = await prisma.trains.create({
         data: {
           train_number: routeData.train_number,
           train_name: routeData.train_name,
-          source_station_code: routeData.from_station,
-          destination_station_code: routeData.to_station,
-          train_type: this.classifyTrainType(routeData.train_name),
-          frequency: this.determineFrequency(routeData.running_days),
-          distance_km: parseFloat(routeData.distance) || null,
-          duration_minutes: this.parseTravelTime(routeData.travel_time)
+          origin_station_id: routeData.from_station, // best-effort mapping
+          destination_station_id: routeData.to_station,
+          train_type_id: undefined as any,
+          is_active: true
         }
       });
 
@@ -268,38 +260,105 @@ export class IndianRailwayAPI {
       const delayMinutes = this.parseDelayMinutes(liveStatus.delay);
 
       // Estimate coordinates (this is simplified - in production, use station coordinates + interpolation)
-      const station = await prisma.stations.findFirst({
+      const station = liveStatus.current_station ? await prisma.stations.findFirst({
         where: { station_code: liveStatus.current_station }
-      });
+      }) : null;
 
-      const updateData = {
-        train_number: liveStatus.train_number,
-        running_date: dateObj,
-        current_station_code: liveStatus.current_station,
-        last_location_update: new Date(),
-        current_latitude: station?.latitude || null,
-        current_longitude: station?.longitude || null,
-        delay_minutes: delayMinutes,
-        status: this.normalizeTrainStatus(liveStatus.delay),
-        last_update_source: 'API'
+      // Find the train first
+      const train = await prisma.trains.findUnique({ where: { train_number: trainNumber } });
+      if (!train) return false;
+
+      // Determine scheduled_departure first (required by prisma schema)
+      const scheduledDeparture = this.parseScheduledDepartureFromLive(liveStatus, dateObj);
+
+      const trackData = {
+          train_id: train.train_id,
+          schedule_date: dateObj,
+          current_station_id: station?.station_id || null,
+          scheduled_departure: scheduledDeparture,
+          last_updated: new Date(),
+          latitude: station?.latitude ? Number(station.latitude) : null,
+          longitude: station?.longitude ? Number(station.longitude) : null,
+          delay_minutes: delayMinutes,
+          current_status: this.normalizeTrainStatusEnum(liveStatus.delay)
       };
-
-      await prisma.live_train_status.upsert({
-        where: {
-          train_number_running_date: {
-            train_number: trainNumber,
-            running_date: dateObj
+      // Upsert into train_tracking by unique composite (train_id, schedule_date)
+      const existingTrack = await prisma.train_tracking.findFirst({ where: { train_id: trackData.train_id, schedule_date: dateObj } });
+      if (existingTrack) {
+        await prisma.train_tracking.update({ 
+          where: { tracking_id: existingTrack.tracking_id }, 
+          data: {
+            train_id: trackData.train_id,
+            schedule_date: trackData.schedule_date,
+            current_station_id: trackData.current_station_id,
+            scheduled_departure: trackData.scheduled_departure,
+            last_updated: trackData.last_updated,
+            latitude: trackData.latitude,
+            longitude: trackData.longitude,
+            delay_minutes: trackData.delay_minutes,
+            current_status: trackData.current_status
           }
-        },
-        update: updateData,
-        create: updateData
-      });
+        });
+      } else {
+        await prisma.train_tracking.create({ 
+          data: {
+            train_id: trackData.train_id,
+            schedule_date: trackData.schedule_date,
+            current_station_id: trackData.current_station_id,
+            scheduled_departure: trackData.scheduled_departure,
+            last_updated: trackData.last_updated,
+            latitude: trackData.latitude,
+            longitude: trackData.longitude,
+            delay_minutes: trackData.delay_minutes,
+            current_status: trackData.current_status
+          }
+        });
+      }
 
       console.log(`Updated live status for train ${trainNumber} on ${dateObj.toDateString()}.`);
       return true;
     } catch (error) {
       console.error(`Error updating live status for train ${trainNumber}:`, error);
       return false;
+    }
+  }
+
+  private parseScheduledDepartureFromLive(liveStatus: LiveTrainStatus, scheduleDate: Date): Date {
+    try {
+      // Prefer explicit scheduled_departure from next_stations if available
+      const sd = liveStatus.next_stations?.[0]?.scheduled_departure;
+      if (sd && typeof sd === 'string') {
+        const parsed = Date.parse(sd);
+        if (!isNaN(parsed)) return new Date(parsed);
+
+        // If the API returns time-only like "16:55", combine with scheduleDate
+        const timeMatch = sd.match(/(\d{1,2}):(\d{2})/);
+        if (timeMatch) {
+          const hours = parseInt(timeMatch[1] ?? '0', 10);
+          const minutes = parseInt(timeMatch[2] ?? '0', 10);
+          const d = new Date(scheduleDate);
+          d.setHours(hours);
+          d.setMinutes(minutes);
+          d.setSeconds(0);
+          d.setMilliseconds(0);
+          return d;
+        }
+      }
+
+      // Fallback: try last_update_time
+      if (liveStatus.last_update_time) {
+        const parsedLast = Date.parse(liveStatus.last_update_time);
+        if (!isNaN(parsedLast)) return new Date(parsedLast);
+      }
+
+      // Final fallback: use scheduleDate at start of day
+      const fallback = new Date(scheduleDate);
+      fallback.setHours(0, 0, 0, 0);
+      return fallback;
+    } catch (e) {
+      const fallback = new Date(scheduleDate);
+      fallback.setHours(0, 0, 0, 0);
+      return fallback;
     }
   }
 
@@ -356,9 +415,18 @@ export class IndianRailwayAPI {
 
   private normalizeTrainStatus(delay: string): string {
     if (delay.toLowerCase().includes('right time') || delay.toLowerCase().includes('on time')) {
-      return 'On Time';
+      return 'on_time';
     }
-    return 'Delayed';
+    return 'delayed';
+  }
+
+  // Use correct enum values for train_status
+  private normalizeTrainStatusEnum(delay: string): 'on_time' | 'delayed' | 'cancelled' | 'diverted' {
+    if (delay.toLowerCase().includes('right time') || delay.toLowerCase().includes('on time')) {
+      return 'on_time';
+    }
+    // You can add more logic for cancelled/diverted if needed
+    return 'delayed';
   }
 
   // Mock/fallback data for development

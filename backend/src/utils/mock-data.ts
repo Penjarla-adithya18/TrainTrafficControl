@@ -190,53 +190,51 @@ export async function initializeMockData() {
 
       // Create mock live status
       // Create train
-      const trainData = await prisma.trains.upsert({
-        where: { train_number: train.train_number },
-        update: {
-          train_name: train.train_name,
-          train_type_id: defaultTrainType.type_id,
-          origin_station_id: fromStation.station_id,
-          destination_station_id: toStation.station_id
-        },
-        create: {
-          train_number: train.train_number,
-          train_name: train.train_name,
-          train_type_id: defaultTrainType.type_id,
-          origin_station_id: fromStation.station_id,
-          destination_station_id: toStation.station_id
-        }
-      });
+      let trainData: any = null;
+      try {
+        trainData = await prisma.trains.upsert({
+          where: { train_number: train.train_number },
+          update: {
+            train_name: train.train_name,
+            train_type_id: defaultTrainType.type_id,
+            origin_station_id: fromStation.station_id,
+            destination_station_id: toStation.station_id,
+            // Only use columns defined in schema.prisma
+          },
+          create: {
+            train_number: train.train_number,
+            train_name: train.train_name,
+            train_type_id: defaultTrainType.type_id,
+            origin_station_id: fromStation.station_id,
+            destination_station_id: toStation.station_id,
+            // Only use columns defined in schema.prisma
+          }
+        });
+      } catch (err) {
+        console.error('Failed to upsert train in mock-data (continuing):', err);
+      }
 
-      // Create train tracking
-      const trackingId = `tracking_${trainData.train_id}`;
-      await prisma.train_tracking.upsert({
-        where: { tracking_id: trackingId },
-        update: {
-          train_id: trainData.train_id,
-          schedule_date: new Date(),
-          current_station_id: fromStation.station_id,
-          current_status: 'on_time',
-          scheduled_departure: new Date(),
-          delay_minutes: Math.floor(Math.random() * 30),
-          speed_kmh: 60,
-          latitude: fromStation.latitude,
-          longitude: fromStation.longitude,
-          last_updated: new Date()
-        },
-        create: {
-          tracking_id: trackingId,
-          train_id: trainData.train_id,
-          schedule_date: new Date(),
-          current_station_id: fromStation.station_id,
-          current_status: 'on_time',
-          scheduled_departure: new Date(),
-          delay_minutes: Math.floor(Math.random() * 30),
-          speed_kmh: 60,
-          latitude: fromStation.latitude,
-          longitude: fromStation.longitude,
-          last_updated: new Date()
+      // Create train tracking if train upsert succeeded
+      if (trainData) {
+        try {
+          await prisma.train_tracking.create({
+            data: {
+              train_id: trainData.train_id,
+              schedule_date: new Date(),
+              current_station_id: fromStation.station_id,
+              current_status: 'on_time',
+              scheduled_departure: new Date(),
+              delay_minutes: Math.floor(Math.random() * 30),
+              speed_kmh: 60,
+              latitude: fromStation.latitude,
+              longitude: fromStation.longitude,
+              last_updated: new Date()
+            }
+          });
+        } catch (err) {
+          console.error('Failed to create train_tracking in mock-data (continuing):', err);
         }
-      });
+      }
     }
 
     console.log('✅ Mock data initialized successfully');

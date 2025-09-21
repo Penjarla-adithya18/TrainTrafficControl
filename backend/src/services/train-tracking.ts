@@ -158,25 +158,40 @@ export class TrainTrackingService {
     avgDelay: number;
   }> {
     try {
-      const today = new Date().toISOString().split('T')[0];
-      
-      const activeTrains = await prisma.live_train_status.count({
+      // Use today's date at midnight (safe Date object)
+      const todayDate = new Date();
+      todayDate.setHours(0, 0, 0, 0);
+
+      // Resolve train_ids for trackedTrains
+      const trains = await prisma.trains.findMany({ where: { train_number: { in: this.trackedTrains } }, select: { train_id: true } });
+      const trainIds = trains.map(t => t.train_id);
+
+      if (trainIds.length === 0) {
+        return {
+          totalTracked: this.trackedTrains.length,
+          activeToday: 0,
+          lastUpdate: null,
+          avgDelay: 0
+        };
+      }
+
+      const activeTrains = await prisma.train_tracking.count({
         where: {
-          train_number: { in: this.trackedTrains },
-          running_date: new Date(today)
+          train_id: { in: trainIds },
+          schedule_date: todayDate
         }
       });
 
-      const lastUpdate = await prisma.live_train_status.findFirst({
-        where: { train_number: { in: this.trackedTrains } },
-        orderBy: { last_location_update: 'desc' },
-        select: { last_location_update: true }
+      const lastUpdate = await prisma.train_tracking.findFirst({
+        where: { train_id: { in: trainIds } },
+        orderBy: { last_updated: 'desc' },
+        select: { last_updated: true }
       });
 
-      const avgDelayResult = await prisma.live_train_status.aggregate({
+      const avgDelayResult = await prisma.train_tracking.aggregate({
         where: {
-          train_number: { in: this.trackedTrains },
-          running_date: new Date(today)
+          train_id: { in: trainIds },
+          schedule_date: todayDate
         },
         _avg: { delay_minutes: true }
       });
@@ -184,8 +199,8 @@ export class TrainTrackingService {
       return {
         totalTracked: this.trackedTrains.length,
         activeToday: activeTrains,
-        lastUpdate: lastUpdate?.last_location_update || null,
-        avgDelay: avgDelayResult._avg.delay_minutes || 0
+        lastUpdate: lastUpdate?.last_updated || null,
+        avgDelay: (avgDelayResult._avg.delay_minutes ?? 0) as number
       };
     } catch (error) {
       console.error('Error getting tracking stats:', error);
@@ -223,9 +238,9 @@ export class TrainTrackingService {
       const cutoffDate = new Date();
       cutoffDate.setDate(cutoffDate.getDate() - 7);
 
-      const deleted = await prisma.live_train_status.deleteMany({
+      const deleted = await prisma.train_tracking.deleteMany({
         where: {
-          running_date: { lt: cutoffDate }
+          schedule_date: { lt: cutoffDate }
         }
       });
 

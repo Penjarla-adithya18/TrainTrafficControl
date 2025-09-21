@@ -8,11 +8,11 @@ datasource db {
 }
 
 model ai_decisions {
-  decision_id           String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
-  model_id              String?          @db.Uuid
-  decision_type         String           @db.VarChar(50)
-  input_data            Json
-  output_data           Json
+  decision_id          String           @id @default(uuid()) @db.Uuid
+  model_id             String?          @db.Uuid
+  decision_type        String           @db.VarChar(50)
+  input_data          Json
+  output_data         Json
   confidence_score      Decimal          @db.Decimal(5, 4)
   reasoning             Json?
   factors               Json?
@@ -36,7 +36,7 @@ model ai_decisions {
 }
 
 model ai_models {
-  model_id            String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  model_id            String                @id @default(uuid()) @db.Uuid
   name                String                @db.VarChar(100)
   version             String                @db.VarChar(20)
   model_type          String                @db.VarChar(50)
@@ -60,7 +60,7 @@ model ai_models {
 }
 
 model ai_predictions {
-  prediction_id              String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  prediction_id              String          @id @default(uuid()) @db.Uuid
   train_id                   String          @db.Uuid
   tracking_id                String?         @db.Uuid
   prediction_type            String          @db.VarChar(50)
@@ -77,7 +77,7 @@ model ai_predictions {
 }
 
 model audit_logs {
-  log_id      String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  log_id      String    @id @default(uuid()) @db.Uuid
   user_id     String?   @db.Uuid
   action_type String    @db.VarChar(100)
   table_name  String?   @db.VarChar(100)
@@ -94,7 +94,7 @@ model audit_logs {
 }
 
 model daily_performance_metrics {
-  metric_id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  metric_id                    String    @id @default(uuid()) @db.Uuid
   metric_date                  DateTime  @db.Date
   zone                         String?   @db.VarChar(50)
   division                     String?   @db.VarChar(100)
@@ -116,7 +116,7 @@ model daily_performance_metrics {
 }
 
 model disruption_affected_sections {
-  id                    String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id                    String          @id @default(uuid()) @db.Uuid
   disruption_id         String          @db.Uuid
   section_id            String          @db.Uuid
   impact_level          priority_level? @default(medium)
@@ -127,7 +127,7 @@ model disruption_affected_sections {
 }
 
 model disruption_affected_trains {
-  id                        String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  id                        String          @id @default(uuid()) @db.Uuid
   disruption_id             String          @db.Uuid
   train_id                  String          @db.Uuid
   tracking_id               String?         @db.Uuid
@@ -140,7 +140,7 @@ model disruption_affected_trains {
 }
 
 model disruptions {
-  disruption_id                String                         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  disruption_id                String                         @id @default(uuid()) @db.Uuid
   disruption_code              String                         @unique @db.VarChar(20)
   disruption_type              disruption_type
   title                        String                         @db.VarChar(255)
@@ -165,7 +165,7 @@ model disruptions {
 }
 
 model maintenance_schedules {
-  maintenance_id                                 String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  maintenance_id                                 String           @id @default(uuid()) @db.Uuid
   train_id                                       String?          @db.Uuid
   maintenance_type                               maintenance_type
   scheduled_date                                 DateTime         @db.Date
@@ -193,7 +193,7 @@ model maintenance_schedules {
 }
 
 model optimization_requests {
-  request_id                    String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  request_id                    String                @id @default(uuid()) @db.Uuid
   request_type                  String                @default("schedule_optimization") @db.VarChar(50)
   status                        optimization_status?  @default(pending)
   priority                      priority_level?       @default(medium)
@@ -216,7 +216,7 @@ model optimization_requests {
 }
 
 model optimized_schedules {
-  optimization_id       String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  optimization_id       String                @id @default(uuid()) @db.Uuid
   request_id            String                @db.Uuid
   train_id              String                @db.Uuid
   original_departure    DateTime              @db.Timestamptz(6)
@@ -239,7 +239,7 @@ model optimized_schedules {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model passenger_feedback {
-  feedback_id       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  feedback_id       String    @id @default(uuid()) @db.Uuid
   train_id          String?   @db.Uuid
   route_id          String?   @db.Uuid
   passenger_id      String?   @db.VarChar(100)
@@ -264,7 +264,7 @@ model passenger_feedback {
 }
 
 model performance_metrics {
-  metric_id        String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  metric_id        String           @id @default(uuid()) @db.Uuid
   train_id         String?          @db.Uuid
   route_id         String?          @db.Uuid
   metric_type      String           @db.VarChar(50)
@@ -285,7 +285,7 @@ model performance_metrics {
 }
 
 model realtime_alerts {
-  alert_id              String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  alert_id              String         @id @default(uuid()) @db.Uuid
   alert_type            String         @db.VarChar(100)
   priority              priority_level @default(medium)
   title                 String         @db.VarChar(255)
@@ -310,7 +310,7 @@ model realtime_alerts {
 }
 
 model realtime_disruption_events {
-  event_id                String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  event_id                String          @id @default(uuid()) @db.Uuid
   disruption_id           String?         @db.Uuid
   event_type              String          @db.VarChar(100)
   event_timestamp         DateTime?       @default(now()) @db.Timestamptz(6)
@@ -329,7 +329,7 @@ model realtime_disruption_events {
 }
 
 model realtime_performance_metrics {
-  metric_id                     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  metric_id                     String    @id @default(uuid()) @db.Uuid
   metric_timestamp              DateTime? @default(now()) @db.Timestamptz(6)
   zone                          String?   @db.VarChar(50)
   division                      String?   @db.VarChar(100)
@@ -352,7 +352,7 @@ model realtime_performance_metrics {
 }
 
 model realtime_section_occupancy {
-  occupancy_id        String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  occupancy_id        String         @id @default(uuid()) @db.Uuid
   section_id          String         @db.Uuid
   train_id            String         @db.Uuid
   entry_time          DateTime?      @default(now()) @db.Timestamptz(6)
@@ -372,7 +372,7 @@ model realtime_section_occupancy {
 }
 
 model realtime_system_events {
-  event_id       String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  event_id       String    @id @default(uuid()) @db.Uuid
   component_name String    @db.VarChar(100)
   event_type     String    @db.VarChar(100)
   event_level    String?   @default("info") @db.VarChar(20)
@@ -386,7 +386,7 @@ model realtime_system_events {
 }
 
 model realtime_train_positions {
-  position_id         String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  position_id         String          @id @default(uuid()) @db.Uuid
   train_id            String          @db.Uuid
   tracking_id         String?         @db.Uuid
   timestamp           DateTime?       @default(now()) @db.Timestamptz(6)
@@ -406,7 +406,7 @@ model realtime_train_positions {
 }
 
 model realtime_user_activity {
-  activity_id    String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  activity_id    String         @id @default(uuid()) @db.Uuid
   user_id        String         @db.Uuid
   session_id     String?        @db.Uuid
   activity_type  String         @db.VarChar(100)
@@ -423,7 +423,7 @@ model realtime_user_activity {
 }
 
 model route_optimizations {
-  optimization_id                              String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  optimization_id                              String     @id @default(uuid()) @db.Uuid
   route_id                                     String?    @db.Uuid
   optimization_type                            String     @db.VarChar(50)
   original_metrics                             Json?
@@ -449,7 +449,7 @@ model route_optimizations {
 }
 
 model simulation_results {
-  result_id              String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  result_id              String                @id @default(uuid()) @db.Uuid
   scenario_id            String?               @db.Uuid
   run_number             Int
   start_time             DateTime?             @default(now()) @db.Timestamptz(6)
@@ -466,7 +466,7 @@ model simulation_results {
 }
 
 model simulation_scenarios {
-  scenario_id            String               @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  scenario_id            String               @id @default(uuid()) @db.Uuid
   scenario_name          String               @db.VarChar(255)
   scenario_type          String               @db.VarChar(50)
   description            String?
@@ -491,7 +491,7 @@ model simulation_scenarios {
 }
 
 model stations {
-  station_id                                               String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  station_id                                               String            @id @default(uuid()) @db.Uuid
   station_code                                             String            @unique @db.VarChar(10)
   station_name                                             String            @db.VarChar(255)
   state                                                    String            @db.VarChar(100)
@@ -516,7 +516,7 @@ model stations {
 }
 
 model system_events {
-  event_id         String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  event_id         String         @id @default(uuid()) @db.Uuid
   event_type       String         @db.VarChar(50)
   severity         priority_level
   source           String         @db.VarChar(100)
@@ -537,7 +537,7 @@ model system_events {
 }
 
 model system_status {
-  status_id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  status_id         String    @id @default(uuid()) @db.Uuid
   component_name    String    @db.VarChar(100)
   status            String    @default("operational") @db.VarChar(20)
   last_heartbeat    DateTime? @default(now()) @db.Timestamptz(6)
@@ -551,7 +551,7 @@ model system_status {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model track_sections {
-  section_id                                         String                         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  section_id                                         String                         @id @default(uuid()) @db.Uuid
   section_code                                       String                         @unique @db.VarChar(20)
   start_station_id                                   String                         @db.Uuid
   end_station_id                                     String                         @db.Uuid
@@ -574,7 +574,7 @@ model track_sections {
 }
 
 model train_schedules {
-  schedule_id             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  schedule_id             String    @id @default(uuid()) @db.Uuid
   train_id                String    @db.Uuid
   station_id              String    @db.Uuid
   arrival_time            DateTime? @db.Time(6)
@@ -596,7 +596,7 @@ model train_schedules {
 }
 
 model train_tracking {
-  tracking_id                String                       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  tracking_id                String                       @id @default(uuid()) @db.Uuid
   train_id                   String                       @db.Uuid
   schedule_date              DateTime                     @db.Date
   current_station_id         String?                      @db.Uuid
@@ -628,7 +628,7 @@ model train_tracking {
 }
 
 model train_types {
-  type_id          String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  type_id          String          @id @default(uuid()) @db.Uuid
   type_code        String          @unique @db.VarChar(10)
   type_name        String          @db.VarChar(100)
   category         String          @db.VarChar(50)
@@ -640,7 +640,7 @@ model train_types {
 }
 
 model trains {
-  train_id                                         String                       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  train_id                                         String                       @id @default(uuid()) @db.Uuid
   train_number                                     String                       @unique @db.VarChar(10)
   train_name                                       String                       @db.VarChar(255)
   train_type_id                                    String                       @db.Uuid
@@ -670,7 +670,7 @@ model trains {
 }
 
 model user_sessions {
-  session_id             String                   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  session_id             String                   @id @default(uuid()) @db.Uuid
   user_id                String                   @db.Uuid
   token_hash             String                   @db.VarChar(255)
   ip_address             String?                  @db.Inet
@@ -683,7 +683,7 @@ model user_sessions {
 }
 
 model users {
-  user_id                                                        String                       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id                                                        String                       @id @default(uuid()) @db.Uuid
   username                                                       String                       @unique @db.VarChar(50)
   email                                                          String                       @unique @db.VarChar(255)
   password_hash                                                  String                       @db.VarChar(255)
@@ -785,3 +785,4 @@ enum user_role {
   ai_specialist
   maintenance
 }
+

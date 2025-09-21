@@ -59,6 +59,7 @@ import {
   Download
 } from '@mui/icons-material';
 import { Radar, Bar, Line } from 'react-chartjs-2';
+import '../utils/chartConfig';
 
 interface AIDecision {
   id: string;
